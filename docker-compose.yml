@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: smartphone-elasticsearch
+    environment:
+      - node.name=es01
+      - cluster.name=smartphone-cluster
+      - discovery.type=single-node
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+      - http.cors.enabled=true
+      - http.cors.allow-origin="*"
+      - http.cors.allow-methods=OPTIONS,HEAD,GET,POST,PUT,DELETE
+      - http.cors.allow-headers="X-Requested-With,X-Auth-Token,Content-Type,Content-Length,Authorization"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    networks:
+      - smartphone-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: smartphone-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - smartphone-network
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+  data-loader:
+    build:
+      context: .
+      dockerfile: Dockerfile.data-loader
+    container_name: smartphone-data-loader
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - smartphone-network
+    command: ["node", "/app/load-data.js"]
+
+volumes:
+  elasticsearch_data:
+
+networks:
+  smartphone-network:
+    driver: bridge

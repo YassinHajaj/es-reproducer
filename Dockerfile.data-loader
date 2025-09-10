@@ -1,0 +1,10 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+COPY load-data.js ./
+COPY package*.json ./
+
+RUN npm install axios
+
+CMD ["node", "load-data.js"]
